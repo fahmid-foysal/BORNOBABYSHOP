@@ -3092,6 +3092,34 @@ td small {
 .login-form input {
   min-height: 44px;
 }
+.login-password-field {
+  position: relative;
+}
+.login-password-field input {
+  width: 100%;
+  padding-right: 44px;
+}
+.login-password-field button {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.login-password-field button:hover,
+.login-password-field button:focus-visible {
+  background: var(--surface-soft);
+  color: var(--text);
+}
 .login-form .btn {
   width: 100%;
   justify-content: space-between;

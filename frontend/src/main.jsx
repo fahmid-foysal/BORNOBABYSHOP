@@ -38,6 +38,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Megaphone,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { api, today } from "./api";
 import { AppContext, ErrorBox, Busy, moduleLabels, useApp } from "./components";
@@ -153,6 +155,7 @@ function focusNextOnEnter(event) {
 function Login({ onLogin }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
@@ -222,13 +225,23 @@ function Login({ onLogin }) {
             </label>
             <label className="field">
               <span>Password</span>
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                placeholder="Enter your password"
-              />
+              <div className="login-password-field">
+                <input
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </label>
             <button className="btn primary" disabled={busy}>
               {busy ? "Signing in…" : "Sign in to workspace"}

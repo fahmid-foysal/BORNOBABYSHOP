@@ -26,7 +26,7 @@ const positive = z.coerce
   .positive()
   .max(999999999)
   .multipleOf(0.001);
-function pagination(q) {
+function pagination(q, maxLimit = 100) {
   const page = z.coerce
     .number()
     .int()
@@ -38,7 +38,7 @@ function pagination(q) {
     .number()
     .int()
     .min(1)
-    .max(100)
+    .max(maxLimit)
     .default(20)
     .parse(q.limit);
   return { page, limit, offset: (page - 1) * limit };

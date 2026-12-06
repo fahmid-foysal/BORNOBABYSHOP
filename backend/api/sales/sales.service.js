@@ -310,7 +310,7 @@ exports.detail = async (c, key) => {
 };
 exports.list = async (c, q) => {
   channel(c);
-  const p = pagination(q);
+  const p = pagination(q, 500);
   let where = " WHERE 1=1";
   let params = [];
   if (q.search) {

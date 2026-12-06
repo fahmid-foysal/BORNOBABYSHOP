@@ -15,8 +15,16 @@ import {
   Pencil,
   Trash2,
   ArrowDownAZ,
+  Download,
 } from "lucide-react";
-import { api, qs, money, defaultDates } from "../api";
+import {
+  api,
+  qs,
+  money,
+  defaultDates,
+  downloadCsv,
+  downloadXlsx,
+} from "../api";
 import {
   useApp,
   useData,
@@ -123,6 +131,7 @@ export default function SalesList() {
   const [refreshingId, setRefreshingId] = useState(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [sortFirstProduct, setSortFirstProduct] = useState(false);
+  const [exporting, setExporting] = useState("");
   const [steadfastOverrides, setSteadfastOverrides] = useState({});
   const [returnSelection, setReturnSelection] = useState({});
   const [returnRefund, setReturnRefund] = useState(null);
@@ -252,6 +261,75 @@ export default function SalesList() {
     const count = Object.keys(selectedRows).length;
     if (!count) return notify("Select at least one online order", "error");
     printStickerSheet();
+  }
+  async function exportSales(format) {
+    setExporting(format);
+    try {
+      const rows = [];
+      let exportPage = 1;
+      let pages = 1;
+      do {
+        const result = await api(
+          `/sales/${channel}?${qs({
+            search,
+            status,
+            steadfast_status:
+              channel === "online" ? steadfastStatus : "",
+            sort:
+              channel === "online" && sortFirstProduct
+                ? "first_item"
+                : "newest",
+            ...dates,
+            page: exportPage,
+            limit: 500,
+          })}`,
+        );
+        rows.push(...result.rows);
+        pages = result.pages;
+        exportPage += 1;
+      } while (exportPage <= pages);
+
+      const exportedRows = rows.map((row) => ({
+        order_id: `${channel === "online" ? "ORD" : "POS"}-${row.id}`,
+        channel,
+        created_at: row.created_at,
+        customer_name: row.cus_name,
+        customer_phone: row.cus_phone,
+        customer_address: row.cus_address,
+        orderer_number: channel === "online" ? row.orderer_num : "",
+        orderer_whatsapp:
+          channel === "online" ? row.orderer_whatsapp : "",
+        first_item: firstItemName(row),
+        items: (row.items || [])
+          .map(
+            (item) =>
+              `${item.item_name} x ${item.quantity} @ ${item.rate}`,
+          )
+          .join(" | "),
+        notes: row.notes,
+        subtotal: row.subtotal,
+        discount: row.discount,
+        delivery_charge: row.delivery_charge || 0,
+        payable: row.payable,
+        paid: row.paid,
+        due: row.status === "returned" ? 0 : row.due,
+        sales_person: row.sales_person_name || "Unassigned",
+        status: row.status,
+        return_status: row.return_status,
+        steadfast_status:
+          channel === "online" ? row.steadfast_status || "pending" : "",
+        steadfast_consignment_id:
+          channel === "online" ? row.steadfast_consignment_id : "",
+      }));
+      const filename = `borno-${channel}-sales-${dates.from}-${dates.to}`;
+      if (format === "csv") downloadCsv(exportedRows, `${filename}.csv`);
+      else await downloadXlsx(exportedRows, `${filename}.xlsx`, "Sales list");
+      notify(`${rows.length} sales exported`);
+    } catch (exportError) {
+      notify(exportError.message, "error");
+    } finally {
+      setExporting("");
+    }
   }
   function open(mode, row) {
     setDialog({ mode, row });
@@ -540,6 +618,24 @@ export default function SalesList() {
               </button>}
             </>
           )}
+          <button
+            type="button"
+            className="btn"
+            disabled={Boolean(exporting) || loading || !data?.total}
+            onClick={() => exportSales("csv")}
+          >
+            <Download size={15} />
+            {exporting === "csv" ? "Exporting…" : "CSV"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={Boolean(exporting) || loading || !data?.total}
+            onClick={() => exportSales("xlsx")}
+          >
+            <Download size={15} />
+            {exporting === "xlsx" ? "Exporting…" : "XLSX"}
+          </button>
           <label className="page-limit sales-limit">
             Show
             <select
@@ -550,7 +646,7 @@ export default function SalesList() {
                 setPage(1);
               }}
             >
-              {[10, 20, 50, 100].map((size) => (
+              {[10, 20, 50, 100, 500].map((size) => (
                 <option key={size} value={size}>{size}</option>
               ))}
             </select>

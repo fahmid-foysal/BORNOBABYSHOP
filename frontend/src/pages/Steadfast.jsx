@@ -14,7 +14,8 @@ import {
   Field,
 } from "../components";
 export default function Steadfast() {
-  const { notify } = useApp();
+  const { notify, can } = useApp();
+  const canImport = can("STEADFAST_PAYMENTS", "CREATE");
   const [paymentId, setPaymentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -78,7 +79,7 @@ export default function Steadfast() {
             Enter the Steadfast payment ID. We’ll match its orders and record
             courier charges.
           </p>
-          <form onSubmit={importPayment}>
+          {canImport && <form onSubmit={importPayment}>
             <input
               autoFocus
               required
@@ -92,7 +93,7 @@ export default function Steadfast() {
               {busy ? "Importing…" : "Fetch & import"}
               <ArrowRight size={16} />
             </button>
-          </form>
+          </form>}
         </div>
       </section>
       <ErrorBox message={error} />
@@ -168,7 +169,7 @@ export default function Steadfast() {
                         >
                           <Eye size={16} />
                         </button>
-                        <button
+                        {canImport && <button
                           className="icon-btn"
                           title="Reapply unmatched consignments"
                           disabled={busy}
@@ -177,7 +178,7 @@ export default function Steadfast() {
                           }
                         >
                           <RefreshCw size={16} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

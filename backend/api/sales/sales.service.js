@@ -459,11 +459,12 @@ exports.remove = async (c, key) => {
   channel(c);
   return transaction(async (db) => {
     const saleId = id.parse(key);
-    const sale = await one(db, `SELECT * FROM ${c}_sales WHERE id=? FOR UPDATE`, [saleId]);
-    const [[payments]] = await db.query(`SELECT COUNT(*) count FROM ${c}_sale_payments WHERE ${c}_sale_id=?`, [saleId]);
-    const [[returns]] = await db.query("SELECT COUNT(*) count FROM sale_returns WHERE channel=? AND sale_id=?", [c, saleId]);
-    if (Number(payments.count) || Number(returns.count)) throw new HttpError(409, "Orders with payments or returns cannot be deleted");
-    if (c === "online" && (sale.sent_to_steadfast || sale.steadfast_consignment_id)) throw new HttpError(409, "Courier-linked orders cannot be deleted");
+    await one(db, `SELECT id FROM ${c}_sales WHERE id=? FOR UPDATE`, [saleId]);
+    if (c === "online") {
+      await db.query("DELETE FROM settlement_allocations WHERE online_sale_id=?", [saleId]);
+    }
+    await db.query(`DELETE FROM ${c}_sale_payments WHERE ${c}_sale_id=?`, [saleId]);
+    await db.query("DELETE FROM sale_returns WHERE channel=? AND sale_id=?", [c, saleId]);
     await db.query("DELETE FROM sale_line_components WHERE channel=? AND sale_id=?", [c, saleId]);
     await db.query(`DELETE FROM ${c}_sale_products WHERE ${c}_sale_id=?`, [saleId]);
     await db.query(`DELETE FROM ${c}_sale_combos WHERE ${c}_sale_id=?`, [saleId]);

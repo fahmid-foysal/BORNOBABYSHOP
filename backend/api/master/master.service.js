@@ -10,6 +10,7 @@ const {
   pageResult,
 } = require("../../lib/http");
 const optionalText = z.string().trim().max(255).nullable().optional();
+const { hasPermission } = require("../../lib/permissions");
 const nullableId = id.nullable().optional();
 const title = z.string().trim().min(1).max(255);
 const configs = {
@@ -48,7 +49,7 @@ const configs = {
   marketing_expenses: {
     module: "MARKETING_EXPENSES",
     schema: z.object({
-      barcode: z.string().trim().min(1).max(100),
+      category_id: id,
       sales_person_id: id,
       amount_usd: amount,
       conversion_rate: z.coerce
@@ -129,8 +130,8 @@ exports.list = async (resource, q) => {
   if (resource === "marketing_expenses")
     for (const r of rows) {
       const [details] = await pool.query(
-        "SELECT p.product_name,e.name sales_person_name FROM products p JOIN employees e ON e.id=? WHERE p.barcode=?",
-        [r.sales_person_id, r.barcode],
+        "SELECT c.category_name,e.name sales_person_name FROM categories c JOIN employees e ON e.id=? WHERE c.id=?",
+        [r.sales_person_id, r.category_id],
       );
       Object.assign(r, details[0]);
       r.amount_bdt = Number(r.amount_usd) * Number(r.conversion_rate);
@@ -193,8 +194,8 @@ exports.save = async (resource, raw, key, user) => {
       }
     }
     if (resource === "marketing_expenses") {
-      await one(db, "SELECT id FROM products WHERE barcode=? FOR UPDATE", [
-        b.barcode,
+      await one(db, "SELECT id FROM categories WHERE id=? FOR UPDATE", [
+        b.category_id,
       ]);
       await one(db, "SELECT id FROM employees WHERE id=? FOR UPDATE", [
         b.sales_person_id,
@@ -227,7 +228,7 @@ exports.remove = async (resource, key) => {
 };
 exports.lookups = async (user) => {
   const output = {};
-  const access = (m) => user.role === "admin" || user.permissions.includes(m);
+  const access = (module) => hasPermission(user, module);
   const allowed = {
     categories: [
       "PRODUCTS",
@@ -235,6 +236,7 @@ exports.lookups = async (user) => {
       "SALES",
       "PURCHASES",
       "STOCK_ADJUSTMENTS",
+      "MARKETING_EXPENSES",
       "REPORTS",
     ],
     suppliers: ["PRODUCTS", "PURCHASES"],

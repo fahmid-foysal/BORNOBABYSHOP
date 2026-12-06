@@ -72,12 +72,29 @@ exports.dashboard = async (q) => {
       dates,
     ),
     query(
-      `SELECT l.item_type,l.item_id,l.item_name name,
-         COUNT(DISTINCT CONCAT(l.channel,':',l.sale_id)) quantity
-       FROM sale_lines l
-       JOIN all_sales s ON BINARY s.channel=BINARY l.channel AND s.id=l.sale_id
-       WHERE s.status<>'returned' AND l.quantity>0 AND s.${dateFilter}
-       GROUP BY l.item_type,l.item_id,l.item_name
+      `SELECT c.id category_id,c.category_name name,
+         COUNT(DISTINCT CONCAT(sc.channel,':',sc.sale_id)) quantity
+       FROM (
+         SELECT DISTINCT l.channel,l.sale_id,
+           CASE
+             WHEN l.item_type='combo' AND pc.category_id IS NOT NULL THEN pc.category_id
+             ELSE p.category_id
+           END category_id
+         FROM sale_lines l
+         JOIN sale_line_components slc
+           ON BINARY slc.channel=BINARY l.channel
+           AND slc.sale_id=l.sale_id
+           AND BINARY slc.item_type=BINARY l.item_type
+           AND slc.sale_line_id=l.line_id
+         JOIN products p ON p.id=slc.product_id
+         LEFT JOIN product_combos pc
+           ON l.item_type='combo' AND pc.id=l.item_id
+         WHERE l.quantity>0
+       ) sc
+       JOIN all_sales s ON BINARY s.channel=BINARY sc.channel AND s.id=sc.sale_id
+       JOIN categories c ON c.id=sc.category_id
+       WHERE s.status<>'returned' AND s.${dateFilter}
+       GROUP BY c.id,c.category_name
        ORDER BY quantity DESC,name
        LIMIT 12`,
       dates,
@@ -397,8 +414,8 @@ async function marketingReport(q) {
   const employeeIds = listFilter(q.sales_employee_ids, (value) =>
     z.coerce.number().int().positive().parse(value),
   );
-  const barcodes = listFilter(q.barcodes, (value) =>
-    z.string().trim().min(1).max(100).parse(value),
+  const categoryIds = listFilter(q.category_ids, (value) =>
+    z.coerce.number().int().positive().parse(value),
   );
   const statuses = listFilter(q.steadfast_statuses, (value) =>
     z.string().trim().min(1).max(100).parse(value),
@@ -416,11 +433,11 @@ async function marketingReport(q) {
     expenseConditions.push("m.sales_person_id IN (?)");
     expenseParams.push(employeeIds);
   }
-  if (barcodes.length) {
-    saleConditions.push("p.barcode IN (?)");
-    saleParams.push(barcodes);
-    expenseConditions.push("m.barcode IN (?)");
-    expenseParams.push(barcodes);
+  if (categoryIds.length) {
+    saleConditions.push("sc.category_id IN (?)");
+    saleParams.push(categoryIds);
+    expenseConditions.push("m.category_id IN (?)");
+    expenseParams.push(categoryIds);
   }
   if (statuses.length) {
     saleConditions.push(
@@ -428,32 +445,45 @@ async function marketingReport(q) {
     );
     saleParams.push(statuses);
   }
-  const soldProducts = `(SELECT DISTINCT sale_id,product_id FROM sale_line_components WHERE channel='online')`;
+  const saleCategories = `(SELECT DISTINCT l.sale_id,
+      CASE
+        WHEN l.item_type='combo' AND pc.category_id IS NOT NULL THEN pc.category_id
+        ELSE p.category_id
+      END category_id
+    FROM sale_lines l
+    JOIN sale_line_components slc
+      ON BINARY slc.channel=BINARY l.channel
+      AND slc.sale_id=l.sale_id
+      AND BINARY slc.item_type=BINARY l.item_type
+      AND slc.sale_line_id=l.line_id
+    JOIN products p ON p.id=slc.product_id
+    LEFT JOIN product_combos pc ON l.item_type='combo' AND pc.id=l.item_id
+    WHERE l.channel='online' AND l.quantity>0)`;
   const saleFrom = `FROM online_sales s
-    JOIN ${soldProducts} sp ON sp.sale_id=s.id
-    JOIN products p ON p.id=sp.product_id
+    JOIN ${saleCategories} sc ON sc.sale_id=s.id
+    JOIN categories c ON c.id=sc.category_id
     LEFT JOIN employees e ON e.id=s.sales_employee_id
     WHERE ${saleConditions.join(" AND ")}`;
-  const [orderRows, expenseRows, totalStatusRows, productOptions, employeeOptions, statusOptions] =
+  const [orderRows, expenseRows, totalStatusRows, categoryOptions, employeeOptions, statusOptions] =
     await Promise.all([
       query(
-        `SELECT p.barcode,p.product_name,s.sales_employee_id,
+        `SELECT c.id category_id,c.category_name,s.sales_employee_id,
           COALESCE(e.name,'Unassigned') sales_person,
           COALESCE(NULLIF(TRIM(s.steadfast_status),''),'pending') steadfast_status,
           COUNT(DISTINCT s.id) order_count
          ${saleFrom}
-         GROUP BY p.barcode,p.product_name,s.sales_employee_id,e.name,steadfast_status`,
+         GROUP BY c.id,c.category_name,s.sales_employee_id,e.name,steadfast_status`,
         [...saleParams],
       ),
       query(
-        `SELECT m.barcode,p.product_name,m.sales_person_id sales_employee_id,e.name sales_person,
+        `SELECT m.category_id,c.category_name,m.sales_person_id sales_employee_id,e.name sales_person,
           SUM(m.amount_usd) total_ad_expense_usd,
           SUM(m.amount_usd*m.conversion_rate) total_ad_expense_bdt
          FROM marketing_expenses m
-         JOIN products p ON p.barcode=m.barcode
+         JOIN categories c ON c.id=m.category_id
          JOIN employees e ON e.id=m.sales_person_id
          WHERE ${expenseConditions.join(" AND ")}
-         GROUP BY m.barcode,p.product_name,m.sales_person_id,e.name`,
+         GROUP BY m.category_id,c.category_name,m.sales_person_id,e.name`,
         [...expenseParams],
       ),
       query(
@@ -462,9 +492,7 @@ async function marketingReport(q) {
          GROUP BY steadfast_status`,
         [...saleParams],
       ),
-      query(
-        "SELECT barcode,product_name FROM products WHERE barcode IS NOT NULL AND barcode<>'' ORDER BY product_name",
-      ),
+      query("SELECT id,category_name FROM categories ORDER BY category_name"),
       query("SELECT id,name FROM employees ORDER BY name"),
       query(
         "SELECT DISTINCT COALESCE(NULLIF(TRIM(steadfast_status),''),'pending') status_value FROM online_sales ORDER BY 1",
@@ -472,14 +500,14 @@ async function marketingReport(q) {
     ]);
 
   const detailMap = new Map();
-  const detailKey = (barcode, employeeId) =>
-    `${barcode}\u0000${employeeId == null ? "unassigned" : employeeId}`;
+  const detailKey = (categoryId, employeeId) =>
+    `${categoryId}\u0000${employeeId == null ? "unassigned" : employeeId}`;
   const ensureDetail = (row) => {
-    const key = detailKey(row.barcode, row.sales_employee_id);
+    const key = detailKey(row.category_id, row.sales_employee_id);
     if (!detailMap.has(key))
       detailMap.set(key, {
-        barcode: row.barcode,
-        product_name: row.product_name,
+        category_id: row.category_id,
+        category_name: row.category_name,
         sales_employee_id: row.sales_employee_id,
         sales_person: row.sales_person || "Unassigned",
         order_count: 0,
@@ -507,12 +535,14 @@ async function marketingReport(q) {
       .map(([status, count]) => `${status}: ${count}`)
       .join(", ") || "No matching orders";
   const publicRow = (row) => ({
-    barcode: row.barcode,
-    product_name: row.product_name,
+    status_breakdown: statusText(row.statusCounts),
+    category_name: row.category_name,
     ...(row.sales_person !== undefined ? { sales_person: row.sales_person } : {}),
     order_count: row.order_count,
-    status_breakdown: statusText(row.statusCounts),
     total_ad_expense_usd: round(row.total_ad_expense_usd),
+    ad_expense_per_order_usd: row.order_count
+      ? round(row.total_ad_expense_usd / row.order_count)
+      : 0,
     average_conversion_rate: row.total_ad_expense_usd
       ? round(row.total_ad_expense_bdt / row.total_ad_expense_usd)
       : 0,
@@ -524,28 +554,28 @@ async function marketingReport(q) {
   const details = [...detailMap.values()]
     .map(publicRow)
     .sort((left, right) =>
-      left.product_name.localeCompare(right.product_name) ||
+      left.category_name.localeCompare(right.category_name) ||
       left.sales_person.localeCompare(right.sales_person),
     );
-  const productMap = new Map();
+  const categoryMap = new Map();
   for (const detail of detailMap.values()) {
-    if (!productMap.has(detail.barcode))
-      productMap.set(detail.barcode, {
-        barcode: detail.barcode,
-        product_name: detail.product_name,
+    if (!categoryMap.has(detail.category_id))
+      categoryMap.set(detail.category_id, {
+        category_id: detail.category_id,
+        category_name: detail.category_name,
         order_count: 0,
         statusCounts: {},
         total_ad_expense_usd: 0,
         total_ad_expense_bdt: 0,
       });
-    const product = productMap.get(detail.barcode);
-    product.order_count += detail.order_count;
-    product.total_ad_expense_usd += detail.total_ad_expense_usd;
-    product.total_ad_expense_bdt += detail.total_ad_expense_bdt;
+    const category = categoryMap.get(detail.category_id);
+    category.order_count += detail.order_count;
+    category.total_ad_expense_usd += detail.total_ad_expense_usd;
+    category.total_ad_expense_bdt += detail.total_ad_expense_bdt;
     for (const [status, count] of Object.entries(detail.statusCounts))
-      product.statusCounts[status] = (product.statusCounts[status] || 0) + count;
+      category.statusCounts[status] = (category.statusCounts[status] || 0) + count;
   }
-  const products = [...productMap.values()]
+  const categories = [...categoryMap.values()]
     .map(publicRow)
     .sort((left, right) => right.total_ad_expense_bdt - left.total_ad_expense_bdt);
   const totalOrders = totalStatusRows.reduce(
@@ -570,15 +600,16 @@ async function marketingReport(q) {
           totalStatusRows.map((row) => [row.steadfast_status, Number(row.order_count)]),
         ),
       ),
-      selected_product_count: productMap.size,
+      selected_category_count: categoryMap.size,
       total_ad_expense_usd: round(totalUsd),
+      ad_expense_per_order_usd: totalOrders ? round(totalUsd / totalOrders) : 0,
       total_ad_expense_bdt: round(totalBdt),
       ad_expense_per_order_bdt: totalOrders ? round(totalBdt / totalOrders) : 0,
     },
-    products,
+    categories,
     details,
     options: {
-      products: productOptions,
+      categories: categoryOptions,
       employees: employeeOptions,
       steadfast_statuses: statusOptions.map((row) => row.status_value),
     },

@@ -18,7 +18,7 @@ async function main() {
       "SELECT COUNT(*) present FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='marketing_expenses'",
     );
     if (!tables[0].present)
-      throw new Error("Migration 008 must be applied before seeding marketing expenses");
+      throw new Error("Migrations 008 and 011 must be applied before seeding marketing expenses");
 
     const [users] = await db.query(
       "SELECT id FROM users ORDER BY role='admin' DESC,id LIMIT 1",
@@ -26,28 +26,28 @@ async function main() {
     if (!users.length) throw new Error("Create a user before seeding demo data");
 
     const [salePairs] = await db.query(
-      `SELECT p.barcode,p.product_name,s.sales_employee_id,e.name sales_person,
+      `SELECT cat.id category_id,cat.category_name,s.sales_employee_id,e.name sales_person,
          MAX(s.created_at) last_sale
        FROM online_sales s
        JOIN (SELECT DISTINCT sale_id,product_id FROM sale_line_components WHERE channel='online') sp ON sp.sale_id=s.id
        JOIN products p ON p.id=sp.product_id
+       JOIN categories cat ON cat.id=p.category_id
        JOIN employees e ON e.id=s.sales_employee_id
-       WHERE s.status<>'returned' AND p.barcode IS NOT NULL
-       GROUP BY p.barcode,p.product_name,s.sales_employee_id,e.name
+       WHERE s.status<>'returned'
+       GROUP BY cat.id,cat.category_name,s.sales_employee_id,e.name
        ORDER BY last_sale DESC LIMIT 8`,
     );
     let pairs = salePairs;
     if (!pairs.length) {
       const [fallback] = await db.query(
-        `SELECT p.barcode,p.product_name,e.id sales_employee_id,e.name sales_person
-         FROM products p CROSS JOIN employees e
-         WHERE p.status='active' AND p.barcode IS NOT NULL
-         ORDER BY p.id,e.id LIMIT 8`,
+        `SELECT cat.id category_id,cat.category_name,e.id sales_employee_id,e.name sales_person
+         FROM categories cat CROSS JOIN employees e
+         ORDER BY cat.id,e.id LIMIT 8`,
       );
       pairs = fallback;
     }
     if (!pairs.length)
-      throw new Error("Create at least one active product and sales person before seeding demo data");
+      throw new Error("Create at least one category and sales person before seeding demo data");
 
     await db.beginTransaction();
     let inserted = 0;
@@ -56,10 +56,10 @@ async function main() {
       const pair = pairs[index % pairs.length];
       const [existing] = await db.query(
         `SELECT id FROM marketing_expenses
-         WHERE barcode=? AND sales_person_id=? AND amount_usd=? AND conversion_rate=?
+         WHERE category_id=? AND sales_person_id=? AND amount_usd=? AND conversion_rate=?
            AND created_at=TIMESTAMP(DATE_SUB(CURDATE(),INTERVAL ? DAY),'10:00:00')
          LIMIT 1`,
-        [pair.barcode, pair.sales_employee_id, demo.amountUsd, demo.rate, demo.daysAgo],
+        [pair.category_id, pair.sales_employee_id, demo.amountUsd, demo.rate, demo.daysAgo],
       );
       if (existing.length) {
         skipped += 1;
@@ -67,10 +67,10 @@ async function main() {
       }
       await db.query(
         `INSERT INTO marketing_expenses
-          (barcode,sales_person_id,amount_usd,conversion_rate,created_at,created_by)
+          (category_id,sales_person_id,amount_usd,conversion_rate,created_at,created_by)
          VALUES (?,?,?,?,TIMESTAMP(DATE_SUB(CURDATE(),INTERVAL ? DAY),'10:00:00'),?)`,
         [
-          pair.barcode,
+          pair.category_id,
           pair.sales_employee_id,
           demo.amountUsd,
           demo.rate,
@@ -86,7 +86,7 @@ async function main() {
       `SELECT COUNT(*) records,
         ROUND(SUM(amount_usd),2) total_usd,
         ROUND(SUM(amount_usd*conversion_rate),2) total_bdt,
-        COUNT(DISTINCT barcode) products,
+        COUNT(DISTINCT category_id) categories,
         COUNT(DISTINCT sales_person_id) sales_people
        FROM marketing_expenses`,
     );

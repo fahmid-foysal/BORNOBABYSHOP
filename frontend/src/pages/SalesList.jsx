@@ -44,6 +44,11 @@ function steadfastTone(status) {
   if (/transit|pickup|assign|receive/.test(value)) return "steadfast-info";
   return "steadfast-warning";
 }
+function firstItemName(order) {
+  return [...(order.items || [])]
+    .sort((left, right) => Number(left.line_id) - Number(right.line_id))[0]
+    ?.item_name || "";
+}
 function ExpandableText({ label, text, limit = 70, highlight = false }) {
   const [expanded, setExpanded] = useState(false);
   const value = String(text || "");
@@ -102,7 +107,7 @@ function estimateReturn(row, selection) {
   };
 }
 export default function SalesList() {
-  const { lookups, notify } = useApp();
+  const { lookups, notify, can } = useApp();
   const [channel, setChannel] = useState("offline");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -401,7 +406,17 @@ export default function SalesList() {
     ...row,
     ...(channel === "online" ? steadfastOverrides[row.id] : null),
   }));
-  const selectedOrders = Object.values(selectedRows);
+  const selectedOrders = Object.values(selectedRows).sort((left, right) => {
+    if (sortFirstProduct) {
+      const byFirstItem = firstItemName(left).localeCompare(
+        firstItemName(right),
+        undefined,
+        { numeric: true, sensitivity: "base" },
+      );
+      if (byFirstItem) return byFirstItem;
+    }
+    return Number(right.id) - Number(left.id);
+  });
   const selectedOnPage = pageRows.filter((row) => selectedRows[row.id]).length;
   const allOnPageSelected =
     channel === "online" &&
@@ -415,10 +430,10 @@ export default function SalesList() {
           <h1>Sales list</h1>
           <p>Follow orders, collect payments, and manage returns.</p>
         </div>
-        <Link className="btn primary" to={`/sales/${channel}`}>
+        {can("SALES", "CREATE") && <Link className="btn primary" to={`/sales/${channel}`}>
           <Plus size={17} />
           New {channel} sale
-        </Link>
+        </Link>}
       </div>
       <div className="sales-tabs">
         <div className="segmented large">
@@ -514,7 +529,7 @@ export default function SalesList() {
                 <ArrowDownAZ size={15} />
                 First product
               </button>
-              <button
+              {can("SALES", "EDIT") && <button
                 type="button"
                 className="btn"
                 disabled={refreshingAll || loading}
@@ -522,7 +537,7 @@ export default function SalesList() {
               >
                 <RefreshCw size={15} className={refreshingAll ? "spin" : ""} />
                 {refreshingAll ? "Refreshing all" : "Refresh visible statuses"}
-              </button>
+              </button>}
             </>
           )}
           <label className="page-limit sales-limit">
@@ -700,7 +715,7 @@ export default function SalesList() {
                                   <Copy size={12} />
                                 </button>
                               </div>
-                              <button
+                              {can("SALES", "EDIT") && <button
                                 type="button"
                                 className="btn small-btn courier-refresh"
                                 disabled={refreshingId === row.id}
@@ -715,7 +730,7 @@ export default function SalesList() {
                                 {refreshingId === row.id
                                   ? "Refreshing"
                                   : "Refresh status"}
-                              </button>
+                              </button>}
                             </>
                           )}
                           {row.steadfast_tracking_link &&
@@ -746,12 +761,12 @@ export default function SalesList() {
                         >
                           <Eye size={16} />
                         </button>
-                        <button className="icon-btn" title="Edit customer and items" onClick={() => open("edit", row)}>
+                        {can("SALES", "EDIT") && <button className="icon-btn" title="Edit customer and items" onClick={() => open("edit", row)}>
                           <Pencil size={16} />
-                        </button>
-                        <button className="icon-btn danger" title="Delete order" onClick={() => removeOrder(row)}>
+                        </button>}
+                        {can("SALES", "DELETE") && <button className="icon-btn danger" title="Delete order" onClick={() => removeOrder(row)}>
                           <Trash2 size={16} />
-                        </button>
+                        </button>}
                         <button
                           className="icon-btn"
                           title="See all payments"
@@ -759,7 +774,7 @@ export default function SalesList() {
                         >
                           <List size={16} />
                         </button>
-                        {row.status !== "returned" && (
+                        {can("SALES", "EDIT") && row.status !== "returned" && (
                           <>
                             <button
                               className="icon-btn"
@@ -778,7 +793,7 @@ export default function SalesList() {
                             </button>
                           </>
                         )}
-                        {channel === "online" &&
+                        {can("SALES", "EDIT") && channel === "online" &&
                           !row.sent_to_steadfast &&
                           row.status !== "returned" && (
                             <>

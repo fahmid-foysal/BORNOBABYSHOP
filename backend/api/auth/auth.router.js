@@ -16,9 +16,12 @@ router.post(
 router.use(checkToken);
 router.get("/me", action(c.profile));
 router.get("/modules", action(c.modules));
-router.use(authorize("USER_MODULE"));
-router.get("/users", action(c.list));
-router.post("/users", action(c.create));
-router.put("/users/:id", action(c.update));
-router.put("/users/:id/password", action(c.password));
+router.get("/users", authorize("USER_MODULE"), action(c.list));
+router.post("/users", authorize("USER_MODULE", "CREATE"), action(c.create));
+router.put("/users/:id", authorize("USER_MODULE", "EDIT"), action(c.update));
+router.put(
+  "/users/:id/password",
+  authorize("USER_MODULE", "EDIT"),
+  action(c.password),
+);
 module.exports = router;

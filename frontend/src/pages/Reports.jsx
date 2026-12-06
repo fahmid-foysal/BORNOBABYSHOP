@@ -47,9 +47,11 @@ const labels = {
   net_margin_percent: "Net margin",
   barcode: "Barcode",
   product_name: "Product",
+  category_name: "Category",
   order_count: "Order count",
   status_breakdown: "Steadfast status breakdown",
   total_ad_expense_usd: "Ad expense (USD)",
+  ad_expense_per_order_usd: "Ad expense / order (USD)",
   average_conversion_rate: "USD to BDT rate",
   total_ad_expense_bdt: "Ad expense (BDT)",
   ad_expense_per_order_bdt: "Ad expense / order",
@@ -75,7 +77,7 @@ const moneyKeys = new Set([
   "total_ad_expense_bdt",
   "ad_expense_per_order_bdt",
 ]);
-const usdKeys = new Set(["total_ad_expense_usd"]);
+const usdKeys = new Set(["total_ad_expense_usd", "ad_expense_per_order_usd"]);
 const numberKeys = new Set([
   "sale_count",
   "quantity",
@@ -83,6 +85,7 @@ const numberKeys = new Set([
   "order_count",
   "total_order_count",
   "selected_product_count",
+  "selected_category_count",
   "average_conversion_rate",
 ]);
 const nonTotalKeys = new Set([
@@ -203,6 +206,17 @@ function ReportTable({
         0,
       );
       return orders ? bdt / orders : 0;
+    }
+    if (key === "ad_expense_per_order_usd") {
+      const orders = rows.reduce(
+        (sum, row) => sum + Number(row.order_count || 0),
+        0,
+      );
+      const usd = rows.reduce(
+        (sum, row) => sum + Number(row.total_ad_expense_usd || 0),
+        0,
+      );
+      return orders ? usd / orders : 0;
     }
     return rows.reduce(
       (sum, row) => sum + Number(row[key] || 0),
@@ -381,7 +395,7 @@ function MultiSelectFilter({ label, options = [], value, onChange, optionValue, 
 
 const emptyMarketingFilters = {
   sales_employee_ids: [],
-  barcodes: [],
+  category_ids: [],
   steadfast_statuses: [],
 };
 
@@ -402,12 +416,12 @@ function MarketingReport({ data, filters, setFilters, loading }) {
           optionLabel={(option) => option.name}
         />
         <MultiSelectFilter
-          label="Products / barcodes"
-          options={options.products || []}
-          value={filters.barcodes}
-          onChange={set("barcodes")}
-          optionValue={(option) => option.barcode}
-          optionLabel={(option) => `${option.product_name} · ${option.barcode}`}
+          label="Categories"
+          options={options.categories || []}
+          value={filters.category_ids}
+          onChange={set("category_ids")}
+          optionValue={(option) => option.id}
+          optionLabel={(option) => option.category_name}
           searchable
         />
         <MultiSelectFilter
@@ -434,8 +448,9 @@ function MarketingReport({ data, filters, setFilters, loading }) {
           <div className="report-summary-grid">
             {[
               ["Distinct orders", number(summary.total_order_count || 0)],
-              ["Selected products", number(summary.selected_product_count || 0)],
+              ["Selected categories", number(summary.selected_category_count || 0)],
               ["Ad expense (USD)", valueDisplay("total_ad_expense_usd", summary.total_ad_expense_usd)],
+              ["Ad expense / order (USD)", valueDisplay("ad_expense_per_order_usd", summary.ad_expense_per_order_usd)],
               ["Ad expense (BDT)", money(summary.total_ad_expense_bdt || 0)],
               ["Ad expense / order", money(summary.ad_expense_per_order_bdt || 0)],
             ].map(([label, value]) => (
@@ -450,13 +465,13 @@ function MarketingReport({ data, filters, setFilters, loading }) {
             <span>{summary.status_breakdown || "No matching orders"}</span>
           </div>
           <ReportTable
-            title="Product overview · all salespeople"
-            subtitle="Holistic product performance without splitting results by sales person."
-            rows={data?.products}
+            title="Category overview · all salespeople"
+            subtitle="Category performance without splitting results by sales person."
+            rows={data?.categories}
           />
           <ReportTable
-            title="Product and sales-person breakdown"
-            subtitle="Ad expense per order uses distinct matching online orders for each actual product and sales person."
+            title="Category and sales-person breakdown"
+            subtitle="Ad expense per order uses distinct matching online orders for each category and sales person."
             rows={data?.details}
           />
         </>
@@ -599,7 +614,7 @@ export default function Reports() {
             {comparison
               ? "Sales use order creation dates; income and ordinary expenses use accounting dates; marketing expenses use creation dates. Returned sales are excluded."
               : marketing
-                ? "Marketing expenses are converted to BDT using the rate saved on each entry. Combo sales are attributed to their actual component products."
+                ? "Marketing expenses are converted to BDT using the rate saved on each category entry. Categorized combos use their selected category; uncategorized combos use their component categories."
                 : <>Discount is allocated to items by their share of the order subtotal.{explorer ? " Delivery is counted once per matching order; sold cost uses sale-time cost snapshots." : " Delivery is excluded from item sales."}</>}
           </div>
       </section>

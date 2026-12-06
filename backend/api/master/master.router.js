@@ -7,7 +7,15 @@ router.use(checkToken);
 router.get("/lookups", action(c.lookups));
 router.use("/:resource", (req, res, next) => {
   try {
-    authorize(s.config(req.params.resource).module)(req, res, next);
+    const actionName =
+      req.method === "POST"
+        ? "CREATE"
+        : req.method === "PUT" || req.method === "PATCH"
+          ? "EDIT"
+          : req.method === "DELETE"
+            ? "DELETE"
+            : "VIEW";
+    authorize(s.config(req.params.resource).module, actionName)(req, res, next);
   } catch (e) {
     next(e);
   }

@@ -42,6 +42,7 @@ import {
 import { api, today } from "./api";
 import { AppContext, ErrorBox, Busy, moduleLabels, useApp } from "./components";
 import CalculatorDrawer from "./calculator";
+import { hasPermission } from "./permissions";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Records = lazy(() => import("./pages/Records"));
 const Catalog = lazy(() => import("./pages/Catalog"));
@@ -69,9 +70,9 @@ const groups = [
         ShoppingCart,
         "SALES",
         [
-          ["Offline sale", "/sales/offline"],
-          ["Online sale", "/sales/online"],
-          ["Bulk online entry", "/sales/bulk"],
+          ["Offline sale", "/sales/offline", "CREATE"],
+          ["Online sale", "/sales/online", "CREATE"],
+          ["Bulk online entry", "/sales/bulk", "CREATE"],
           ["Sales list", "/sales/list"],
         ],
       ],
@@ -243,9 +244,9 @@ function Login({ onLogin }) {
     </div>
   );
 }
-function Protected({ module, children }) {
+function Protected({ module, action = "VIEW", children }) {
   const { can, landing } = useApp();
-  return can(module) ? (
+  return can(module, action) ? (
     children
   ) : (
     <Navigate to={landing || "/no-access"} replace />
@@ -314,14 +315,17 @@ function Shell() {
   }, [toast]);
   if (!ready) return <Busy />;
   if (!user) return <Login onLogin={setUser} />;
-  const can = (m) => user.role === "admin" || user.permissions?.includes(m);
+  const can = (module, action = "VIEW") =>
+    hasPermission(user, module, action);
   const all = groups.flatMap((g) => g.items);
   const current =
     all
       .flatMap((i) => (i[4] ? i[4] : [[i[0], i[1]]]))
       .find((i) => i[1] === location.pathname)?.[0] || "Workspace";
   const first = all.find((i) => can(i[3]));
-  const landing = first?.[1] || first?.[4]?.[0][1];
+  const landing =
+    first?.[1] ||
+    first?.[4]?.find((child) => can(first[3], child[2] || "VIEW"))?.[1];
   return (
     <AppContext.Provider
       value={{ user, can, lookups, refreshLookups, notify, landing }}
@@ -394,7 +398,9 @@ function Shell() {
                           </button>
                           {(expanded[label] || navSearch) && (
                             <div className="subnav">
-                              {children.map(([label, path]) => (
+                              {children
+                                .filter(([, , action]) => can(module, action || "VIEW"))
+                                .map(([label, path]) => (
                                 <NavLink key={path} to={path}>
                                   {label}
                                 </NavLink>
@@ -530,7 +536,7 @@ function Shell() {
               <Route
                 path="/sales/offline"
                 element={
-                  <Protected module="SALES">
+                  <Protected module="SALES" action="CREATE">
                     <SaleEntry key="offline" channel="offline" />
                   </Protected>
                 }
@@ -538,7 +544,7 @@ function Shell() {
               <Route
                 path="/sales/online"
                 element={
-                  <Protected module="SALES">
+                  <Protected module="SALES" action="CREATE">
                     <SaleEntry key="online" channel="online" />
                   </Protected>
                 }
@@ -554,7 +560,7 @@ function Shell() {
               <Route
                 path="/sales/bulk"
                 element={
-                  <Protected module="SALES">
+                  <Protected module="SALES" action="CREATE">
                     <BulkSales />
                   </Protected>
                 }

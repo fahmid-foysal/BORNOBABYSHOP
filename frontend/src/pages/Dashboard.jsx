@@ -65,7 +65,7 @@ export default function Dashboard() {
           </h1>
           <p>Here’s how things are going at Borno Baby Shop.</p>
         </div>
-        {can("SALES") && (
+        {can("SALES", "CREATE") && (
           <Link to="/sales/offline" className="btn primary">
             <Plus size={17} />
             New sale
@@ -276,7 +276,7 @@ export default function Dashboard() {
                 <div className="panel-heading">
                   <div>
                     <h3>What’s bringing joy?</h3>
-                    <p>Orders containing each product or combo</p>
+                    <p>Orders containing products or combos from each category</p>
                   </div>
                   <Package size={17} />
                 </div>
@@ -297,7 +297,7 @@ export default function Dashboard() {
                           >
                             {d.joy_items.map((c, i) => (
                               <Cell
-                                key={`${c.item_type}:${c.item_id}`}
+                                key={c.category_id}
                                 fill={colors[i % colors.length]}
                               />
                             ))}
@@ -320,12 +320,12 @@ export default function Dashboard() {
                             ),
                           )}
                         </strong>
-                        <small>sale appearances</small>
+                        <small>category appearances</small>
                       </div>
                     </div>
                     <div className="chart-legend">
                       {d.joy_items.map((c, i) => (
-                        <div key={`${c.item_type}:${c.item_id}`}>
+                        <div key={c.category_id}>
                           <span>
                             <i
                               className="legend"
@@ -341,12 +341,12 @@ export default function Dashboard() {
                 ) : (
                   <Empty
                     title="Every toy has a story"
-                    text="Product and combo insights appear after your first sale."
+                    text="Category insights appear after your first sale."
                   />
                 )}
                 <div className="panel-bottom">
-                  Each product or combo counts once per order, regardless of
-                  the quantity sold in that order.
+                  Each category counts once per order, regardless of how many
+                  products, combos or units from that category were sold.
                 </div>
               </section>
             </div>
@@ -537,7 +537,7 @@ export default function Dashboard() {
                   <h3>Recent orders</h3>
                   <p>The latest little moments of joy</p>
                 </div>
-                {can("SALES") && (
+                {can("SALES", "CREATE") && (
                   <Link to="/sales/list" className="text-link">
                     View all sales <ArrowRight size={15} />
                   </Link>

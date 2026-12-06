@@ -20,25 +20,25 @@ router.post("/webhooks/steadfast", async (req, res) => {
 router.post(
   "/sales/online/refresh-steadfast",
   checkToken,
-  authorize("SALES"),
+  authorize("SALES", "EDIT"),
   action(c.refreshStatuses),
 );
 router.post(
   "/sales/online/:id/send-steadfast",
   checkToken,
-  authorize("SALES"),
+  authorize("SALES", "EDIT"),
   action(c.send),
 );
 router.post(
   "/sales/online/:id/reconcile-steadfast",
   checkToken,
-  authorize("SALES"),
+  authorize("SALES", "EDIT"),
   action(c.reconcile),
 );
 router.get(
   "/sales/online/:id/refresh-steadfast",
   checkToken,
-  authorize("SALES"),
+  authorize("SALES", "EDIT"),
   action(c.refreshStatus),
 );
 router.get(
@@ -50,7 +50,7 @@ router.get(
 router.post(
   "/steadfast/payments/import",
   checkToken,
-  authorize("STEADFAST_PAYMENTS"),
+  authorize("STEADFAST_PAYMENTS", "CREATE"),
   action(c.importPayment),
 );
 module.exports = router;

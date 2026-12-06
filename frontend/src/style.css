@@ -1858,6 +1858,15 @@ td small {
 .permission-list h3 {
   margin-bottom: 4px;
 }
+.permission-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.permission-list-heading .btn {
+  flex: 0 0 auto;
+}
 .permission-list > p {
   font-size: 10px;
   margin-bottom: 12px;
@@ -1868,6 +1877,26 @@ td small {
   gap: 9px;
   padding: 8px 0;
   font-size: 11px;
+}
+.permission-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.permission-table {
+  min-width: 480px;
+  margin: 0;
+}
+.permission-table th:not(:first-child),
+.permission-table td:not(:first-child) {
+  width: 72px;
+  text-align: center;
+}
+.permission-table td label {
+  padding: 0;
+}
+.permission-table input[type="checkbox"] {
+  accent-color: var(--accent);
 }
 .permission-tags {
   display: flex;

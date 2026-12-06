@@ -11,6 +11,11 @@ const {
   pageResult,
 } = require("../../lib/http");
 const modules = require("../../lib/modules");
+const {
+  decodePermission,
+  normalizePermissions,
+  permissionDetails,
+} = require("../../lib/permissions");
 const bootstrapAdminSchema = z.object({
   name: z.string().trim().min(1).max(255),
   email: z.string().trim().email().max(255),
@@ -20,7 +25,16 @@ const userSchema = z.object({
   name: z.string().trim().min(1).max(255),
   email: z.string().trim().email().max(255),
   password: z.string().min(8).max(128).optional(),
-  permissions: z.array(z.enum(modules)).default([]),
+  permissions: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(150)
+        .refine((value) => decodePermission(value), "Invalid module permission"),
+    )
+    .default([]),
 });
 exports.login = async (body) => {
   const b = z
@@ -39,6 +53,13 @@ exports.login = async (body) => {
   );
   user.permissions =
     user.role === "admin" ? modules : permissions.map((p) => p.module_name);
+  user.permission_details =
+    user.role === "admin"
+      ? modules.map((module) => ({
+          module,
+          actions: ["VIEW", "DELETE", "EDIT", "CREATE"],
+        }))
+      : permissionDetails(user.permissions);
   return {
     token: jwt.sign(
       { user: { id: user.id }, version: user.token_version },
@@ -96,6 +117,7 @@ exports.list = async (q) => {
       [u.id],
     );
     u.permissions = ps.map((p) => p.module_name);
+    u.permission_details = permissionDetails(u.permissions);
   }
   const [count] = await pool.query(
     `SELECT COUNT(*) total FROM users${where}`,
@@ -105,6 +127,7 @@ exports.list = async (q) => {
 };
 exports.save = async (raw, userId) => {
   const b = userSchema.parse(raw);
+  b.permissions = normalizePermissions(b.permissions);
   if (!userId && !b.password) throw new HttpError(400, "Password is required");
   return transaction(async (db) => {
     const values = { name: b.name, email: b.email };

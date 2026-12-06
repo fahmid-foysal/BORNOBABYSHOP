@@ -24,6 +24,27 @@ import {
   ItemPicker,
   moduleLabels,
 } from "../components";
+import {
+  encodePermission,
+  permissionForModule,
+  updateModulePermission,
+} from "../permissions";
+const allModulePermissions = Object.keys(moduleLabels).map((module) =>
+  encodePermission(module, ["EDIT", "DELETE", "CREATE"]),
+);
+const resourceModules = {
+  suppliers: "MASTER_DATA",
+  categories: "MASTER_DATA",
+  payment_methods: "MASTER_DATA",
+  expense_accounts: "MASTER_DATA",
+  income_accounts: "MASTER_DATA",
+  employees: "MASTER_DATA",
+  expenses: "EXPENSE",
+  marketing_expenses: "MARKETING_EXPENSES",
+  incomes: "INCOME",
+  stock_adjustments: "STOCK_ADJUSTMENTS",
+  users: "USER_MODULE",
+};
 const defs = {
   suppliers: {
     title: "Suppliers",
@@ -78,9 +99,9 @@ const defs = {
   },
   marketing_expenses: {
     title: "Marketing expenses",
-    description: "Track product advertising spend by sales person and conversion rate.",
+    description: "Track category advertising spend by sales person and conversion rate.",
     fields: [
-      ["barcode", "Product", "product_barcode", true],
+      ["category_id", "Category", "categories", true],
       ["sales_person_id", "Sales person", "employees", true],
       ["amount_usd", "Amount (USD)", "usd", true],
       ["conversion_rate", "USD to BDT rate", "rate", true],
@@ -119,7 +140,7 @@ export default function Records({ resource: given }) {
   const params = useParams();
   const resource = given || params.resource;
   const def = defs[resource];
-  const { lookups, notify, refreshLookups } = useApp();
+  const { lookups, notify, refreshLookups, can } = useApp();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
@@ -141,6 +162,10 @@ export default function Records({ resource: given }) {
     setEditing(null);
   }, [resource]);
   if (!def) return <Empty title="Module not found" />;
+  const moduleName = resourceModules[resource];
+  const canCreate = can(moduleName, "CREATE");
+  const canEdit = can(moduleName, "EDIT");
+  const canDelete = can(moduleName, "DELETE");
   async function downloadSalespeople() {
     try {
       const rows = [];
@@ -234,8 +259,6 @@ export default function Records({ resource: given }) {
   }
   const labelValue = (row, key, type) => {
     if (type === "product") return row.product_name || `Product #${row[key]}`;
-    if (type === "product_barcode")
-      return `${row.product_name || "Product"} · ${row.barcode}`;
     if (resource === "marketing_expenses" && key === "sales_person_id")
       return row.sales_person_name || "—";
     if (type === "usd")
@@ -274,7 +297,7 @@ export default function Records({ resource: given }) {
         </div>
         <div className="row-actions wrap">
           {resource === "employees" && <button className="btn" onClick={downloadSalespeople}><Download size={17} />Salespeople CSV</button>}
-          <button className="btn primary" onClick={() => edit(null)}><Plus size={17} />Add {resource === "users" ? "user" : "record"}</button>
+          {canCreate && <button className="btn primary" onClick={() => edit(null)}><Plus size={17} />Add {resource === "users" ? "user" : "record"}</button>}
         </div>
       </div>
       <section className="panel">
@@ -337,9 +360,9 @@ export default function Records({ resource: given }) {
                             {row.role === "admin" ? (
                               <Badge>All modules</Badge>
                             ) : (
-                              row.permissions.map((m) => (
-                                <span className="tag" key={m}>
-                                  {moduleLabels[m]}
+                              (row.permission_details || []).map((permission) => (
+                                <span className="tag" key={permission.module}>
+                                  {moduleLabels[permission.module]} · {permission.actions.map((action) => action.toLowerCase()).join(", ")}
                                 </span>
                               ))
                             )}
@@ -356,7 +379,7 @@ export default function Records({ resource: given }) {
                     )}
                     <td>
                       <div className="row-actions">
-                        {resource === "users" && (
+                        {resource === "users" && canEdit && (
                           <button
                             className="icon-btn"
                             title="Change password"
@@ -368,7 +391,7 @@ export default function Records({ resource: given }) {
                             <KeyRound size={16} />
                           </button>
                         )}
-                        {row.role !== "admin" && (
+                        {row.role !== "admin" && canEdit && (
                           <button
                             className="icon-btn"
                             title="Edit record"
@@ -377,7 +400,7 @@ export default function Records({ resource: given }) {
                             <Pencil size={16} />
                           </button>
                         )}
-                        {resource !== "users" &&
+                        {resource !== "users" && canDelete &&
                           !(
                             resource === "expenses" &&
                             row.narration?.startsWith("STEADFAST_CHARGES ")
@@ -415,7 +438,7 @@ export default function Records({ resource: given }) {
               <ErrorBox message={error} />
               <div className="form-grid">
                 {def.fields.map(([key, label, type, required]) =>
-                  type === "product" || type === "product_barcode" ? (
+                  type === "product" ? (
                     <div className="field" key={key}>
                       <span>{label}</span>
                       <button
@@ -424,9 +447,7 @@ export default function Records({ resource: given }) {
                         onClick={() => setPicker(true)}
                       >
                         {form.product_name ||
-                          (type === "product_barcode" && form.barcode
-                            ? `Product · ${form.barcode}`
-                            : `Select product${form.product_id ? ` #${form.product_id}` : ""}`)}
+                          `Select product${form.product_id ? ` #${form.product_id}` : ""}`}
                       </button>
                       {type === "product" && (
                         <small>
@@ -488,28 +509,42 @@ export default function Records({ resource: given }) {
               </div>
               {resource === "users" && (
                 <div className="permission-list">
-                  <h3>Module permissions</h3>
+                  <div className="permission-list-heading">
+                    <h3>Module permissions</h3>
+                    <button
+                      type="button"
+                      className="btn small-btn"
+                      onClick={() =>
+                        change("permissions", [...allModulePermissions])
+                      }
+                    >
+                      Check all permissions
+                    </button>
+                  </div>
                   <p className="muted">
-                    New users have the user role. Check each module they may
-                    access.
+                    Selecting a module grants view access. Create, edit and
+                    delete can be granted independently.
                   </p>
-                  {Object.entries(moduleLabels).map(([key, label]) => (
-                    <label key={key}>
-                      <input
-                        type="checkbox"
-                        checked={form.permissions?.includes(key) || false}
-                        onChange={(e) =>
-                          change(
-                            "permissions",
-                            e.target.checked
-                              ? [...(form.permissions || []), key]
-                              : form.permissions.filter((m) => m !== key),
-                          )
-                        }
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
+                  <div className="permission-table-wrap">
+                    <table className="permission-table">
+                      <thead>
+                        <tr><th>Module / view</th><th>Edit</th><th>Delete</th><th>Create</th></tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(moduleLabels).map(([key, label]) => {
+                          const selected = permissionForModule(form.permissions, key);
+                          return (
+                            <tr key={key}>
+                              <td><label><input type="checkbox" checked={selected.has("VIEW")} onChange={(event) => change("permissions", updateModulePermission(form.permissions, key, "VIEW", event.target.checked))} /><span>{label}</span></label></td>
+                              {["EDIT", "DELETE", "CREATE"].map((action) => (
+                                <td key={action}><input aria-label={`${action.toLowerCase()} ${label}`} type="checkbox" checked={selected.has(action)} onChange={(event) => change("permissions", updateModulePermission(form.permissions, key, action, event.target.checked))} /></td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -536,8 +571,7 @@ export default function Records({ resource: given }) {
           onChange={(items) => {
             const item = items.at(-1);
             if (item) {
-              if (resource === "marketing_expenses") change("barcode", item.barcode);
-              else change("product_id", item.item_id);
+              change("product_id", item.item_id);
               change("product_name", item.name);
               setPicker(false);
             }

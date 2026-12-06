@@ -17,7 +17,7 @@ import {
   ItemTable,
 } from "../components";
 export default function Purchases() {
-  const { lookups, notify } = useApp();
+  const { lookups, notify, can } = useApp();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
@@ -111,10 +111,10 @@ export default function Purchases() {
           <h1>Purchases</h1>
           <p>Receive stock, track supplier payments, and keep costs current.</p>
         </div>
-        <button className="btn primary" onClick={() => edit(null)}>
+        {can("PURCHASES", "CREATE") && <button className="btn primary" onClick={() => edit(null)}>
           <Plus size={17} />
           New purchase
-        </button>
+        </button>}
       </div>
       <section className="panel">
         <div className="toolbar">
@@ -165,14 +165,14 @@ export default function Purchases() {
                         >
                           <Eye size={16} />
                         </button>
-                        <button
+                        {can("PURCHASES", "EDIT") && <button
                           className="icon-btn"
                           title="Edit purchase"
                           onClick={() => edit(row)}
                         >
                           <Pencil size={16} />
-                        </button>
-                        <button
+                        </button>}
+                        {can("PURCHASES", "EDIT") && <button
                           className="icon-btn"
                           title="Add supplier payment"
                           onClick={() => {
@@ -181,14 +181,14 @@ export default function Purchases() {
                           }}
                         >
                           <Wallet size={16} />
-                        </button>
-                        <button
+                        </button>}
+                        {can("PURCHASES", "DELETE") && <button
                           className="icon-btn danger"
                           title="Delete purchase"
                           onClick={() => remove(row)}
                         >
                           <Trash2 size={16} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

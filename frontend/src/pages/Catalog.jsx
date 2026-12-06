@@ -30,7 +30,8 @@ import {
 } from "../components";
 export default function Catalog({ type }) {
   const combo = type === "combos";
-  const { lookups, notify } = useApp();
+  const { lookups, notify, can } = useApp();
+  const moduleName = combo ? "PRODUCT_COMBOS" : "PRODUCTS";
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState({});
   const [status, setStatus] = useState("");
@@ -176,7 +177,7 @@ export default function Catalog({ type }) {
         </div>
         <div className="row-actions wrap">
           <button className="btn" onClick={downloadBarcodeMap}><Download size={17} />Barcode map CSV</button>
-          <button className="btn primary" onClick={() => edit(null)}><Plus size={17} />Create {combo ? "combo" : "product"}</button>
+          {can(moduleName, "CREATE") && <button className="btn primary" onClick={() => edit(null)}><Plus size={17} />Create {combo ? "combo" : "product"}</button>}
         </div>
       </div>
       <section className="panel">
@@ -301,20 +302,20 @@ export default function Catalog({ type }) {
                         >
                           <Eye size={16} />
                         </button>
-                        <button
+                        {can(moduleName, "EDIT") && <button
                           className="icon-btn"
                           title="Edit"
                           onClick={() => edit(row)}
                         >
                           <Pencil size={16} />
-                        </button>
-                        <button
+                        </button>}
+                        {can(moduleName, "DELETE") && <button
                           className="icon-btn danger"
                           title="Delete"
                           onClick={() => remove(row)}
                         >
                           <Trash2 size={16} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
